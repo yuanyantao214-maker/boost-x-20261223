@@ -1,0 +1,9 @@
+// Boost entry for 2026-12-23: validate POSTS.json and mirror it to output.
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+const repoDir = resolve(process.env.MAKEFUN_BOT_DIR ?? ".");
+const outputDir = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? join(repoDir, "out"));
+const pattern = /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]{10,})\/?$/;
+function readPosts(raw: string): string[] { const data: unknown = JSON.parse(raw); if (!data || typeof data !== "object" || !("posts" in data)) throw new Error("POSTS.json needs a posts array"); const posts = (data as { posts: unknown }).posts; if (!Array.isArray(posts) || posts.some((p) => typeof p !== "string")) throw new Error("posts must be strings"); return posts.map((p) => p.trim()); }
+function check(posts: string[]): string[] { if (posts.length < 1 || posts.length > 4) throw new Error(`need 1-4 posts, got ${posts.length}`); const ids = new Set<string>(); let author = ""; for (const post of posts) { const m = pattern.exec(post); if (!m) throw new Error(`bad X post URL: ${post}`); const handle = m[1].toLowerCase(); if (handle === "makefunai") throw new Error("posts must be entrant's, not make.fun's"); if (!author) author = handle; if (handle !== author) throw new Error("all posts must share one X account"); if (ids.has(m[2])) throw new Error(`duplicate post ${m[2]}`); ids.add(m[2]); } return [...ids]; }
+const posts = readPosts(await readFile(join(repoDir, "POSTS.json"), "utf8")); const ids = check(posts); const text = `${JSON.stringify({ posts }, null, 2)}\n`; await mkdir(outputDir, { recursive: true }); await writeFile(join(outputDir, "POSTS.json"), text, "utf8"); await writeFile(join(outputDir, "entry_link"), text, "utf8"); console.log(`Boost 2026-12-23 entry ready: ${posts.length} post(s), ids ${ids.join(", ")}`);
